@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Jogo dos Pontinhos</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input {
+      user-select: text;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(#cbd5e1 1.1px, transparent 1.1px),
+        radial-gradient(#e2e8f0 1.1px, #f8fafc 1.1px);
+      background-size: 30px 30px;
+      background-position: 0 0, 15px 15px;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* Animações sutis */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeUp 0.28s ease;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.9); }
+      100% { transform: scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes boxFill {
+      0% { transform: scale(0.45); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes lastMovePulse {
+      0%, 100% {
+        stroke-width: var(--line-w, 7.5px);
+        opacity: 1;
+      }
+      50% {
+        stroke-width: calc(var(--line-w, 7.5px) + 3px);
+        opacity: 0.85;
+      }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.5; }
+    }
+    .pulse-dot {
+      animation: pulseDot 1.1s infinite;
+    }
+
+    /* Elementos SVG do tabuleiro */
+    #board-svg {
+      width: 100%;
+      max-width: 540px;
+      height: auto;
+      display: block;
+      touch-action: manipulation;
+      overflow: visible;
+    }
+
+    .line-hit {
+      stroke: transparent;
+      stroke-linecap: round;
+      cursor: pointer;
+    }
+
+    .line-visual {
+      stroke: #e2e8f0;
+      stroke-linecap: round;
+      transition: stroke 0.14s ease, opacity 0.14s ease, stroke-width 0.14s ease;
+      pointer-events: none;
+    }
+
+    .line-group.taken .line-hit {
+      cursor: default;
+    }
+
+    .board-locked .line-hit {
+      cursor: wait !important;
+      pointer-events: none;
+    }
+
+    .line-group:not(.taken):hover .line-visual {
+      stroke: var(--hover-color, #2563eb);
+      opacity: 0.55;
+    }
+
+    .line-group.last-move .line-visual {
+      filter: drop-shadow(0 0 6px rgba(15, 23, 42, 0.35));
+      animation: lastMovePulse 1.3s ease-in-out infinite;
+    }
+
+    .box-rect {
+      opacity: 0;
+      transform-origin: center;
+      transform-box: fill-box;
+    }
+
+    .box-rect.filled {
+      opacity: 0.24;
+      animation: boxFill 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .box-label {
+      font-weight: 900;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+      opacity: 0;
+      transform-origin: center;
+      transform-box: fill-box;
+    }
+
+    .box-label.filled {
+      opacity: 1;
+      animation: boxFill 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .board-paper {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-5">
+
+  <!-- Canvas para animação de confetes -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <main class="w-full max-w-3xl mx-auto">
+
+    <!-- ==================== TELA 1: CONFIGURAÇÃO ==================== -->
+    <section id="setup-screen" class="bg-white rounded-3xl shadow-xl border border-slate-200/80 p-5 sm:p-8 animate-fade-up">
+      <div class="text-center mb-6">
+        <span class="inline-flex items-center gap-2 bg-blue-50 text-blue-600 font-bold text-xs px-3.5 py-1.5 rounded-full border border-blue-100 mb-3">
+          ● ● Jogo Clássico de Papel
+        </span>
+        <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-slate-900">Jogo dos Pontinhos</h1>
+        <p class="text-slate-500 text-sm sm:text-base mt-1">Ligue os pontos, feche quadradinhos e vença no placar!</p>
+      </div>
+
+      <!-- Quantidade de Jogadores -->
+      <div class="mb-5">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">Quantidade de Jogadores</h2>
+        <div id="player-count-group" class="grid grid-cols-3 gap-2.5">
+          <button type="button" data-count="2" class="seg-btn active flex flex-col items-center justify-center py-3 px-2 rounded-2xl border-2 border-blue-600 bg-blue-50 text-blue-700 font-bold text-sm sm:text-base transition-all cursor-pointer">
+            <span>2 Jogadores</span>
+            <span class="text-[11px] font-semibold opacity-75">Duelo</span>
+          </button>
+          <button type="button" data-count="3" class="seg-btn flex flex-col items-center justify-center py-3 px-2 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm sm:text-base hover:bg-slate-50 transition-all cursor-pointer">
+            <span>3 Jogadores</span>
+            <span class="text-[11px] font-semibold text-slate-400">Trio</span>
+          </button>
+          <button type="button" data-count="4" class="seg-btn flex flex-col items-center justify-center py-3 px-2 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm sm:text-base hover:bg-slate-50 transition-all cursor-pointer">
+            <span>4 Jogadores</span>
+            <span class="text-[11px] font-semibold text-slate-400">Grupo</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Nomes e Humano/Bot -->
+      <div class="mb-5">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Jogadores</h2>
+          <span class="text-xs font-medium text-slate-400">Edite o nome ou ative o Bot</span>
+        </div>
+        <div id="players-inputs-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- Dificuldade do Bot (exibida apenas se houver >= 1 Bot) -->
+      <div id="bot-difficulty-block" class="mb-5 hidden">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-indigo-600">Dificuldade do Bot</h2>
+          <span class="text-xs font-medium text-slate-400">Inteligência Artificial</span>
+        </div>
+        <div id="bot-difficulty-group" class="grid grid-cols-3 gap-2.5">
+          <button type="button" data-diff="easy" class="seg-btn flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 transition-all cursor-pointer">
+            <span>Fácil</span>
+            <span class="text-[11px] font-semibold text-slate-400">Casual</span>
+          </button>
+          <button type="button" data-diff="medium" class="seg-btn active flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-bold text-sm transition-all cursor-pointer">
+            <span>Médio</span>
+            <span class="text-[11px] font-semibold opacity-75">Esperto</span>
+          </button>
+          <button type="button" data-diff="hard" class="seg-btn flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 transition-all cursor-pointer">
+            <span>Difícil</span>
+            <span class="text-[11px] font-semibold text-slate-400">Estrategista</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tamanho do Tabuleiro -->
+      <div class="mb-6">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">Tamanho da Grade de Pontos</h2>
+        <div id="board-size-group" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button type="button" data-size="5" class="seg-btn flex flex-col items-center justify-center py-3 px-2 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 transition-all cursor-pointer">
+            <span>6 × 6 pontos</span>
+            <span class="text-[11px] font-semibold text-slate-400">25 caixas</span>
+          </button>
+          <button type="button" data-size="7" class="seg-btn active flex flex-col items-center justify-center py-3 px-2 rounded-2xl border-2 border-blue-600 bg-blue-50 text-blue-700 font-bold text-sm transition-all cursor-pointer">
+            <span>8 × 8 pontos</span>
+            <span class="text-[11px] font-semibold opacity-75">49 caixas</span>
+          </button>
+          <button type="button" data-size="9" class="seg-btn flex flex-col items-center justify-center py-3 px-2 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 transition-all cursor-pointer">
+            <span>10 × 10 pontos</span>
+            <span class="text-[11px] font-semibold text-slate-400">81 caixas</span>
+          </button>
+          <button type="button" data-size="11" class="seg-btn flex flex-col items-center justify-center py-3 px-2 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 transition-all cursor-pointer">
+            <span>12 × 12 pontos</span>
+            <span class="text-[11px] font-semibold text-slate-400">121 caixas</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Rodapé -->
+      <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3">
+        <button type="button" id="setup-sound-btn" class="py-3.5 px-4 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-sm transition-all cursor-pointer">
+          🔊 Som: Ligado
+        </button>
+        <button type="button" id="start-game-btn" class="flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold text-base sm:text-lg shadow-lg shadow-blue-600/25 active:scale-[0.98] transition-all cursor-pointer">
+          ▶ Iniciar Jogo
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== TELA 2: PARTIDA ==================== -->
+    <section id="game-screen" class="hidden animate-fade-up">
+      <!-- Barra superior -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2 font-black text-lg text-slate-900">
+          <span class="text-blue-600">●</span> Jogo dos Pontinhos
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="game-sound-btn" class="py-2 px-3 rounded-xl bg-white border border-slate-200 shadow-sm text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer">
+            🔊 Som ON
+          </button>
+          <button type="button" id="restart-btn" class="py-2 px-3 rounded-xl bg-white border border-slate-200 shadow-sm text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer">
+            ↻ Reiniciar
+          </button>
+          <button type="button" id="config-btn" class="py-2 px-3 rounded-xl bg-white border border-slate-200 shadow-sm text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer">
+            ⚙ Menu
+          </button>
+        </div>
+      </div>
+
+      <!-- Placar ao vivo -->
+      <div id="scoreboard" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3"></div>
+
+      <!-- Indicador da Vez (Sempre "Vez de [Nome]") -->
+      <div class="flex items-center justify-center min-h-[38px] mb-3">
+        <div id="status-pill" class="inline-flex items-center gap-2 py-1.5 px-4 rounded-full text-sm font-extrabold border-2 shadow-sm bg-white transition-all">
+          Vez de Jogador 1
+        </div>
+      </div>
+
+      <!-- Tabuleiro SVG -->
+      <div class="board-paper rounded-3xl shadow-lg border border-slate-200 p-3 sm:p-5 flex items-center justify-center">
+        <svg id="board-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tabuleiro do Jogo dos Pontinhos"></svg>
+      </div>
+
+      <!-- Barra de progresso -->
+      <div class="mt-3 flex items-center gap-3 text-xs font-bold text-slate-500">
+        <span id="progress-text">0 de 49 quadrados</span>
+        <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="progress-fill" class="h-full w-0 bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full transition-all duration-300"></div>
+        </div>
+        <span id="progress-pct">0%</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: FIM DE JOGO ==================== -->
+  <div id="gameover-modal" class="hidden fixed inset-0 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 text-center animate-pop relative z-10">
+      <div id="gameover-emoji" class="text-5xl mb-2">🏆</div>
+      <h2 id="gameover-title" class="text-2xl font-black text-slate-900 tracking-tight">Fim de Jogo!</h2>
+      <p id="gameover-subtitle" class="text-sm font-semibold text-slate-500 mt-1 mb-5">Resultado final da partida</p>
+
+      <div id="ranking-list" class="flex flex-col gap-2.5 mb-6 text-left"></div>
+
+      <div class="flex flex-col gap-2.5">
+        <button type="button" id="play-again-btn" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold text-base shadow-md cursor-pointer">
+          ↻ Jogar novamente
+        </button>
+        <button type="button" id="change-config-btn" class="w-full py-3 px-5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm cursor-pointer">
+          ⚙ Voltar ao menu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 1. CORES DOS JOGADORES E ESTADO GLOBAL
+      // =========================================================
+      const PLAYER_PALETTE = [
+        { color: '#2563eb', soft: 'rgba(37, 99, 235, 0.16)', tint: '#eff6ff', border: '#bfdbfe' },
+        { color: '#e11d48', soft: 'rgba(225, 29, 72, 0.16)',  tint: '#fff1f2', border: '#fecdd3' },
+        { color: '#059669', soft: 'rgba(5, 150, 105, 0.16)',  tint: '#ecfdf5', border: '#a7f3d0' },
+        { color: '#ea580c', soft: 'rgba(234, 88, 12, 0.16)',  tint: '#fff7ed', border: '#fed7aa' }
+      ];
+
+      const state = {
+        soundEnabled: true,
+        playerCount: 2,
+        boardSize: 7, // 7 quadrados por lado = 8x8 pontos (padrão)
+        botDifficulty: 'medium', // 'easy' | 'medium' | 'hard'
+        playerNames: ['Jogador 1', 'Jogador 2', 'Jogador 3', 'Jogador 4'],
+        playerIsBot: [false, false, false, false],
+        players: [],
+        currentPlayerIndex: 0,
+        hLines: [], // [N+1][N]
+        vLines: [], // [N][N+1]
+        boxes: [],  // [N][N]
+        totalBoxes: 49,
+        claimedBoxes: 0,
+        comboCount: 0,
+        gameOver: false,
+        gameId: 0,     // Identificador único da partida (evita jogadas fantasmas do Bot)
+        botTimer: null,
+        lastLineEl: null
+      };
+
+      // =========================================================
+      // 2. REFERÊNCIAS DO DOM
+      // =========================================================
+      const setupScreen = document.getElementById('setup-screen');
+      const gameScreen = document.getElementById('game-screen');
+      const playerCountGroup = document.getElementById('player-count-group');
+      const boardSizeGroup = document.getElementById('board-size-group');
+      const playersInputsContainer = document.getElementById('players-inputs-container');
+      const botDifficultyBlock = document.getElementById('bot-difficulty-block');
+      const botDifficultyGroup = document.getElementById('bot-difficulty-group');
+      const setupSoundBtn = document.getElementById('setup-sound-btn');
+      const gameSoundBtn = document.getElementById('game-sound-btn');
+      const startGameBtn = document.getElementById('start-game-btn');
+      const restartBtn = document.getElementById('restart-btn');
+      const configBtn = document.getElementById('config-btn');
+      const scoreboardEl = document.getElementById('scoreboard');
+      const statusPill = document.getElementById('status-pill');
+      const boardSvg = document.getElementById('board-svg');
+      const progressText = document.getElementById('progress-text');
+      const progressFill = document.getElementById('progress-fill');
+      const progressPct = document.getElementById('progress-pct');
+
+      const gameoverModal = document.getElementById('gameover-modal');
+      const gameoverEmoji = document.getElementById('gameover-emoji');
+      const gameoverTitle = document.getElementById('gameover-title');
+      const gameoverSubtitle = document.getElementById('gameover-subtitle');
+      const rankingList = document.getElementById('ranking-list');
+      const playAgainBtn = document.getElementById('play-again-btn');
+      const changeConfigBtn = document.getElementById('change-config-btn');
+
+      // =========================================================
+      // 3. UTILITÁRIOS
+      // =========================================================
+      function getInitials(name) {
+        const clean = (name || '').trim();
+        if (!clean) return '?';
+        const parts = clean.split(/\s+/);
+        if (parts.length >= 2) {
+          return (parts[0][0] + parts[1][0]).toUpperCase();
+        }
+        return clean.slice(0, 2).toUpperCase();
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, m => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
+      }
+
+      function clearBotTimer() {
+        if (state.botTimer !== null) {
+          clearTimeout(state.botTimer);
+          state.botTimer = null;
+        }
+      }
+
+      // =========================================================
+      // 4. ÁUDIO VIA WEB AUDIO API
+      // =========================================================
+      let audioCtx = null;
+
+      function ensureAudioContext() {
+        if (!state.soundEnabled) return null;
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return null;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playLineSound() {
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.065);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.15, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      }
+
+      function playBoxSound(combo = 1) {
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const semitoneBoost = Math.min(combo - 1, 7) * 1.5;
+        const baseFreq = 523.25 * Math.pow(2, semitoneBoost / 12);
+
+        [baseFreq, baseFreq * 1.25].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + i * 0.06;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.03, start + 0.14);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.24);
+        });
+      }
+
+      function playVictorySound() {
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const melody = [
+          { f: 523.25, t: 0.00, d: 0.16 },
+          { f: 659.25, t: 0.12, d: 0.16 },
+          { f: 783.99, t: 0.24, d: 0.18 },
+          { f: 1046.5, t: 0.40, d: 0.45 }
+        ];
+        melody.forEach(note => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + note.t;
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(note.f, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.16, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + note.d);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + note.d + 0.02);
+        });
+      }
+
+      function updateSoundButtons() {
+        if (state.soundEnabled) {
+          setupSoundBtn.textContent = '🔊 Som: Ligado';
+          gameSoundBtn.textContent = '🔊 Som ON';
+          gameSoundBtn.classList.remove('opacity-60');
+        } else {
+          setupSoundBtn.textContent = '🔇 Som: Desligado';
+          gameSoundBtn.textContent = '🔇 Som OFF';
+          gameSoundBtn.classList.add('opacity-60');
+        }
+      }
+
+      function toggleSound() {
+        state.soundEnabled = !state.soundEnabled;
+        updateSoundButtons();
+        if (state.soundEnabled) playLineSound();
+      }
+
+      // =========================================================
+      // 5. TELA DE CONFIGURAÇÃO
+      // =========================================================
+      function setActiveSegment(groupEl, clickedBtn, activeClasses, inactiveClasses) {
+        groupEl.querySelectorAll('.seg-btn').forEach(btn => {
+          btn.classList.remove(...activeClasses);
+          btn.classList.add(...inactiveClasses);
+        });
+        clickedBtn.classList.remove(...inactiveClasses);
+        clickedBtn.classList.add(...activeClasses);
+      }
+
+      function updateBotDifficultyVisibility() {
+        const hasBot = state.playerIsBot.slice(0, state.playerCount).some(Boolean);
+        botDifficultyBlock.classList.toggle('hidden', !hasBot);
+      }
+
+      function renderPlayerInputs() {
+        playersInputsContainer.innerHTML = '';
+        for (let i = 0; i < state.playerCount; i++) {
+          const pal = PLAYER_PALETTE[i];
+          const isBot = state.playerIsBot[i];
+
+          const card = document.createElement('div');
+          card.className = 'flex items-center gap-2.5 p-2.5 rounded-2xl border-2 border-slate-200 bg-white focus-within:border-slate-400 transition-colors';
+
+          const badge = document.createElement('div');
+          badge.className = 'w-9 h-9 rounded-xl flex items-center justify-center text-white font-black text-xs shrink-0 shadow-sm';
+          badge.style.backgroundColor = pal.color;
+          badge.textContent = getInitials(state.playerNames[i]);
+
+          const wrap = document.createElement('div');
+          wrap.className = 'flex-1 min-w-0';
+
+          const label = document.createElement('label');
+          label.setAttribute('for', `player-name-${i}`);
+          label.className = 'block text-[11px] font-bold text-slate-400';
+          label.textContent = `Jogador ${i + 1}`;
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.id = `player-name-${i}`;
+          input.maxLength = 18;
+          input.value = state.playerNames[i];
+          input.placeholder = isBot ? `Bot ${i + 1}` : `Jogador ${i + 1}`;
+          input.className = 'w-full text-sm font-bold text-slate-800 bg-transparent outline-none truncate';
+
+          input.addEventListener('input', (e) => {
+            state.playerNames[i] = e.target.value;
+            badge.textContent = getInitials(e.target.value || `J${i + 1}`);
+          });
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = isBot
+            ? 'shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-extrabold border border-indigo-500 bg-indigo-50 text-indigo-700 cursor-pointer transition-all'
+            : 'shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-extrabold border border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer transition-all';
+          toggleBtn.textContent = isBot ? '🤖 Bot' : '👤 Humano';
+
+          toggleBtn.addEventListener('click', () => {
+            const nextIsBot = !state.playerIsBot[i];
+            state.playerIsBot[i] = nextIsBot;
+            const currentName = (state.playerNames[i] || '').trim();
+            if (nextIsBot && (currentName === '' || currentName === `Jogador ${i + 1}`)) {
+              state.playerNames[i] = `Bot ${i + 1}`;
+            } else if (!nextIsBot && (currentName === '' || currentName === `Bot ${i + 1}`)) {
+              state.playerNames[i] = `Jogador ${i + 1}`;
+            }
+            renderPlayerInputs();
+          });
+
+          wrap.appendChild(label);
+          wrap.appendChild(input);
+          card.appendChild(badge);
+          card.appendChild(wrap);
+          card.appendChild(toggleBtn);
+          playersInputsContainer.appendChild(card);
+        }
+        updateBotDifficultyVisibility();
+      }
+
+      playerCountGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        setActiveSegment(
+          playerCountGroup, btn,
+          ['border-blue-600', 'bg-blue-50', 'text-blue-700'],
+          ['border-slate-200', 'bg-white', 'text-slate-700']
+        );
+        state.playerCount = Number(btn.dataset.count);
+        renderPlayerInputs();
+      });
+
+      botDifficultyGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        setActiveSegment(
+          botDifficultyGroup, btn,
+          ['border-indigo-600', 'bg-indigo-50', 'text-indigo-700'],
+          ['border-slate-200', 'bg-white', 'text-slate-700']
+        );
+        state.botDifficulty = btn.dataset.diff;
+      });
+
+      boardSizeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        setActiveSegment(
+          boardSizeGroup, btn,
+          ['border-blue-600', 'bg-blue-50', 'text-blue-700'],
+          ['border-slate-200', 'bg-white', 'text-slate-700']
+        );
+        state.boardSize = Number(btn.dataset.size);
+      });
+
+      // =========================================================
+      // 6. CONTROLE DA PARTIDA
+      // =========================================================
+      function startGame() {
+        clearBotTimer();
+        state.gameId += 1; // Nova partida -> invalida qualquer callback antigo
+        ensureAudioContext();
+
+        state.players = [];
+        for (let i = 0; i < state.playerCount; i++) {
+          const isBot = Boolean(state.playerIsBot[i]);
+          const fallbackName = isBot ? `Bot ${i + 1}` : `Jogador ${i + 1}`;
+          const rawName = (state.playerNames[i] || '').trim() || fallbackName;
+          state.players.push({
+            id: i,
+            name: rawName,
+            isBot,
+            initials: getInitials(rawName),
+            score: 0,
+            ...PLAYER_PALETTE[i]
+          });
+        }
+
+        const n = state.boardSize;
+        state.currentPlayerIndex = 0;
+        state.hLines = Array.from({ length: n + 1 }, () => Array(n).fill(-1));
+        state.vLines = Array.from({ length: n }, () => Array(n + 1).fill(-1));
+        state.boxes = Array.from({ length: n }, () => Array(n).fill(-1));
+        state.totalBoxes = n * n;
+        state.claimedBoxes = 0;
+        state.comboCount = 0;
+        state.gameOver = false;
+        state.lastLineEl = null;
+
+        stopConfetti();
+        gameoverModal.classList.add('hidden');
+        setupScreen.classList.add('hidden');
+        gameScreen.classList.remove('hidden');
+
+        renderScoreboard();
+        renderBoard();
+        updateStatusBar();
+        updateProgress();
+        scheduleBotIfNeeded(state.gameId);
+      }
+
+      function backToConfig() {
+        clearBotTimer();
+        state.gameId += 1;
+        stopConfetti();
+        gameoverModal.classList.add('hidden');
+        gameScreen.classList.add('hidden');
+        setupScreen.classList.remove('hidden');
+        renderPlayerInputs();
+      }
+
+      function renderScoreboard() {
+        scoreboardEl.innerHTML = '';
+        state.players.forEach((p, idx) => {
+          const isActive = idx === state.currentPlayerIndex && !state.gameOver;
+          const card = document.createElement('div');
+          card.className = `relative flex items-center gap-2.5 p-2.5 rounded-2xl border-2 bg-white shadow-sm overflow-hidden transition-all ${
+            isActive ? '-translate-y-0.5 shadow-md' : 'border-slate-200'
+          }`;
+          if (isActive) {
+            card.style.borderColor = p.color;
+            card.style.backgroundColor = p.tint;
+          }
+
+          const strip = document.createElement('div');
+          strip.className = 'absolute left-0 top-0 bottom-0 w-1.5';
+          strip.style.backgroundColor = p.color;
+
+          const avatar = document.createElement('div');
+          avatar.className = 'w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0 ml-1';
+          avatar.style.backgroundColor = p.color;
+          avatar.textContent = p.initials;
+
+          const info = document.createElement('div');
+          info.className = 'flex-1 min-w-0';
+
+          const name = document.createElement('div');
+          name.className = 'text-xs sm:text-sm font-extrabold text-slate-800 truncate flex items-center gap-1';
+          name.textContent = p.name;
+          if (p.isBot) {
+            const tag = document.createElement('span');
+            tag.className = 'text-[9px] font-black bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full shrink-0';
+            tag.textContent = 'BOT';
+            name.appendChild(tag);
+          }
+
+          const turn = document.createElement('div');
+          turn.className = 'h-3.5 text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1';
+          turn.style.color = p.color;
+          if (isActive) {
+            turn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full pulse-dot" style="background:${p.color}"></span> ${p.isBot ? 'Jogando...' : 'Sua vez'}`;
+          }
+
+          info.appendChild(name);
+          info.appendChild(turn);
+
+          const score = document.createElement('div');
+          score.className = 'text-xl sm:text-2xl font-black text-slate-900 leading-none pl-1';
+          score.textContent = p.score;
+
+          card.appendChild(strip);
+          card.appendChild(avatar);
+          card.appendChild(info);
+          card.appendChild(score);
+          scoreboardEl.appendChild(card);
+        });
+      }
+
+      function updateStatusBar(customText = null) {
+        const current = state.players[state.currentPlayerIndex];
+        boardSvg.style.setProperty('--hover-color', current.color);
+        boardSvg.classList.toggle('board-locked', current.isBot && !state.gameOver);
+
+        statusPill.classList.remove('animate-pop');
+        void statusPill.offsetWidth;
+        statusPill.style.borderColor = current.color;
+        statusPill.style.backgroundColor = current.tint;
+        statusPill.style.color = current.color;
+
+        if (customText) {
+          statusPill.textContent = customText;
+        } else {
+          statusPill.textContent = current.isBot
+            ? `🤖 Vez de ${current.name} (pensando...)`
+            : `● Vez de ${current.name}`;
+        }
+        statusPill.classList.add('animate-pop');
+      }
+
+      function updateProgress() {
+        const pct = Math.round((state.claimedBoxes / state.totalBoxes) * 100);
+        progressText.textContent = `${state.claimedBoxes} de ${state.totalBoxes} quadrados`;
+        progressFill.style.width = `${pct}%`;
+        progressPct.textContent = `${pct}%`;
+      }
+
+      // =========================================================
+      // 7. RENDERIZAÇÃO DO TABULEIRO SVG
+      // =========================================================
+      function renderBoard() {
+        const n = state.boardSize;
+        const padding = n >= 10 ? 22 : 26;
+        const spacing = n <= 5 ? 86 : n <= 7 ? 66 : n <= 9 ? 54 : 46;
+        const size = padding * 2 + n * spacing;
+        const dotRadius = n >= 10 ? 5.2 : n >= 7 ? 6.5 : 8;
+        const lineWidth = n >= 10 ? 6 : n >= 7 ? 7.5 : 9.5;
+        const hitWidth = n >= 10 ? 26 : n >= 7 ? 28 : 32;
+        const labelFontSize = Math.round(spacing * 0.34);
+
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        boardSvg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+        boardSvg.innerHTML = '';
+
+        // 1. Quadradinhos
+        const boxesLayer = document.createElementNS(SVG_NS, 'g');
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c < n; c++) {
+            const x = padding + c * spacing;
+            const y = padding + r * spacing;
+
+            const rect = document.createElementNS(SVG_NS, 'rect');
+            rect.setAttribute('id', `box-${r}-${c}`);
+            rect.setAttribute('x', x + 4);
+            rect.setAttribute('y', y + 4);
+            rect.setAttribute('width', spacing - 8);
+            rect.setAttribute('height', spacing - 8);
+            rect.setAttribute('rx', 10);
+            rect.setAttribute('class', 'box-rect');
+            boxesLayer.appendChild(rect);
+
+            const text = document.createElementNS(SVG_NS, 'text');
+            text.setAttribute('id', `box-label-${r}-${c}`);
+            text.setAttribute('x', x + spacing / 2);
+            text.setAttribute('y', y + spacing / 2);
+            text.setAttribute('font-size', labelFontSize);
+            text.setAttribute('class', 'box-label');
+            boxesLayer.appendChild(text);
+          }
+        }
+        boardSvg.appendChild(boxesLayer);
+
+        // 2. Linhas horizontais e verticais
+        const linesLayer = document.createElementNS(SVG_NS, 'g');
+        for (let r = 0; r <= n; r++) {
+          for (let c = 0; c < n; c++) {
+            const x1 = padding + c * spacing;
+            const y1 = padding + r * spacing;
+            linesLayer.appendChild(createLineElement('h', r, c, x1, y1, x1 + spacing, y1, lineWidth, hitWidth, SVG_NS));
+          }
+        }
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c <= n; c++) {
+            const x1 = padding + c * spacing;
+            const y1 = padding + r * spacing;
+            linesLayer.appendChild(createLineElement('v', r, c, x1, y1, x1, y1 + spacing, lineWidth, hitWidth, SVG_NS));
+          }
+        }
+        boardSvg.appendChild(linesLayer);
+
+        // 3. Pontos
+        const dotsLayer = document.createElementNS(SVG_NS, 'g');
+        for (let r = 0; r <= n; r++) {
+          for (let c = 0; c <= n; c++) {
+            const circle = document.createElementNS(SVG_NS, 'circle');
+            circle.setAttribute('cx', padding + c * spacing);
+            circle.setAttribute('cy', padding + r * spacing);
+            circle.setAttribute('r', dotRadius);
+            circle.setAttribute('fill', '#1e293b');
+            dotsLayer.appendChild(circle);
+          }
+        }
+        boardSvg.appendChild(dotsLayer);
+      }
+
+      function createLineElement(type, r, c, x1, y1, x2, y2, lineWidth, hitWidth, SVG_NS) {
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.setAttribute('class', 'line-group');
+        g.setAttribute('id', `line-${type}-${r}-${c}`);
+
+        const visual = document.createElementNS(SVG_NS, 'line');
+        visual.setAttribute('x1', x1);
+        visual.setAttribute('y1', y1);
+        visual.setAttribute('x2', x2);
+        visual.setAttribute('y2', y2);
+        visual.setAttribute('stroke-width', lineWidth);
+        visual.style.setProperty('--line-w', `${lineWidth}px`);
+        visual.setAttribute('class', 'line-visual');
+
+        const hit = document.createElementNS(SVG_NS, 'line');
+        hit.setAttribute('x1', x1);
+        hit.setAttribute('y1', y1);
+        hit.setAttribute('x2', x2);
+        hit.setAttribute('y2', y2);
+        hit.setAttribute('stroke-width', hitWidth);
+        hit.setAttribute('class', 'line-hit');
+
+        hit.addEventListener('click', () => {
+          const current = state.players[state.currentPlayerIndex];
+          if (!current || current.isBot || state.gameOver) return;
+          applyMove(type, r, c, g, visual, state.gameId);
+        });
+
+        g.appendChild(visual);
+        g.appendChild(hit);
+        return g;
+      }
+
+      function applyMove(type, r, c, groupEl, visualEl, expectedGameId) {
+        if (state.gameOver || expectedGameId !== state.gameId) return;
+
+        const lineArray = type === 'h' ? state.hLines : state.vLines;
+        if (lineArray[r][c] !== -1) return;
+
+        const playerIdx = state.currentPlayerIndex;
+        const player = state.players[playerIdx];
+
+        if (state.lastLineEl) {
+          state.lastLineEl.classList.remove('last-move');
+        }
+
+        lineArray[r][c] = playerIdx;
+        groupEl.classList.add('taken', 'last-move');
+        state.lastLineEl = groupEl;
+        visualEl.style.stroke = player.color;
+        visualEl.style.opacity = '1';
+
+        const closed = checkAndClaimBoxes(type, r, c, playerIdx);
+
+        if (closed > 0) {
+          state.comboCount += closed;
+          player.score += closed;
+          state.claimedBoxes += closed;
+          playBoxSound(state.comboCount);
+
+          renderScoreboard();
+          updateProgress();
+
+          if (state.claimedBoxes >= state.totalBoxes) {
+            finishGame();
+          } else {
+            const msg = closed > 1
+              ? `🔥 ${player.name} fechou ${closed} quadrados! Joga de novo!`
+              : `✨ ${player.name} fechou um quadrado! Joga de novo!`;
+            updateStatusBar(msg);
+            scheduleBotIfNeeded(expectedGameId);
+          }
+        } else {
+          state.comboCount = 0;
+          playLineSound();
+          state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+          renderScoreboard();
+          updateStatusBar();
+          scheduleBotIfNeeded(expectedGameId);
+        }
+      }
+
+      function checkAndClaimBoxes(type, r, c, playerIdx) {
+        const n = state.boardSize;
+        const candidates = [];
+
+        if (type === 'h') {
+          if (r > 0) candidates.push([r - 1, c]);
+          if (r < n) candidates.push([r, c]);
+        } else {
+          if (c > 0) candidates.push([r, c - 1]);
+          if (c < n) candidates.push([r, c]);
+        }
+
+        let closedCount = 0;
+        const player = state.players[playerIdx];
+
+        candidates.forEach(([br, bc]) => {
+          if (state.boxes[br][bc] !== -1) return;
+          const top = state.hLines[br][bc] !== -1;
+          const bottom = state.hLines[br + 1][bc] !== -1;
+          const left = state.vLines[br][bc] !== -1;
+          const right = state.vLines[br][bc + 1] !== -1;
+
+          if (top && bottom && left && right) {
+            state.boxes[br][bc] = playerIdx;
+            closedCount++;
+
+            const rectEl = document.getElementById(`box-${br}-${bc}`);
+            const labelEl = document.getElementById(`box-label-${br}-${bc}`);
+
+            if (rectEl) {
+              rectEl.setAttribute('fill', player.color);
+              rectEl.classList.add('filled');
+            }
+            if (labelEl) {
+              labelEl.setAttribute('fill', player.color);
+              labelEl.textContent = player.initials;
+              labelEl.classList.add('filled');
+            }
+          }
+        });
+
+        return closedCount;
+      }
+
+      // =========================================================
+      // 8. INTELIGÊNCIA ARTIFICIAL (BOT) - CONFIÁVEL E SEM TRAVAR
+      // =========================================================
+      function getAvailableMoves() {
+        const n = state.boardSize;
+        const moves = [];
+        for (let r = 0; r <= n; r++) {
+          for (let c = 0; c < n; c++) {
+            if (state.hLines[r][c] === -1) moves.push({ type: 'h', r, c });
+          }
+        }
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c <= n; c++) {
+            if (state.vLines[r][c] === -1) moves.push({ type: 'v', r, c });
+          }
+        }
+        return moves;
+      }
+
+      function countBoxSides(br, bc, hLines = state.hLines, vLines = state.vLines) {
+        let count = 0;
+        if (hLines[br][bc] !== -1) count++;
+        if (hLines[br + 1][bc] !== -1) count++;
+        if (vLines[br][bc] !== -1) count++;
+        if (vLines[br][bc + 1] !== -1) count++;
+        return count;
+      }
+
+      function getAdjacentBoxes(type, r, c) {
+        const n = state.boardSize;
+        const adj = [];
+        if (type === 'h') {
+          if (r > 0) adj.push([r - 1, c]);
+          if (r < n) adj.push([r, c]);
+        } else {
+          if (c > 0) adj.push([r, c - 1]);
+          if (c < n) adj.push([r, c]);
+        }
+        return adj;
+      }
+
+      function evaluateMove(move) {
+        const adj = getAdjacentBoxes(move.type, move.r, move.c);
+        let closesNow = 0;
+        let createsThirdSide = 0;
+        for (const [br, bc] of adj) {
+          const sides = countBoxSides(br, bc);
+          if (sides === 3) closesNow++;
+          else if (sides === 2) createsThirdSide++;
+        }
+        return { closesNow, createsThirdSide };
+      }
+
+      function estimateChainLength(move) {
+        const n = state.boardSize;
+        const hCopy = state.hLines.map(row => row.slice());
+        const vCopy = state.vLines.map(row => row.slice());
+
+        if (move.type === 'h') hCopy[move.r][move.c] = 99;
+        else vCopy[move.r][move.c] = 99;
+
+        let captured = 0;
+        let found = true;
+        while (found) {
+          found = false;
+          for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+              if (countBoxSides(r, c, hCopy, vCopy) === 3) {
+                if (hCopy[r][c] === -1) hCopy[r][c] = 99;
+                else if (hCopy[r + 1][c] === -1) hCopy[r + 1][c] = 99;
+                else if (vCopy[r][c] === -1) vCopy[r][c] = 99;
+                else if (vCopy[r][c + 1] === -1) vCopy[r][c + 1] = 99;
+                captured++;
+                found = true;
+              }
+            }
+          }
+        }
+        return captured;
+      }
+
+      function pickRandom(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      function chooseBotMove() {
+        const moves = getAvailableMoves();
+        if (moves.length === 0) return null;
+
+        const scoringMoves = [];
+        const safeMoves = [];
+        const riskyMoves = [];
+
+        for (const m of moves) {
+          const info = evaluateMove(m);
+          if (info.closesNow > 0) scoringMoves.push({ move: m, score: info.closesNow });
+          else if (info.createsThirdSide === 0) safeMoves.push(m);
+          else riskyMoves.push(m);
+        }
+
+        // Fácil: fecha quadrados com 3 lados; senão escolhe aleatório
+        if (state.botDifficulty === 'easy') {
+          if (scoringMoves.length > 0) return pickRandom(scoringMoves).move;
+          return pickRandom(moves);
+        }
+
+        // Médio: fecha quadrados com 3 lados; senão evita abrir 3º lado
+        if (state.botDifficulty === 'medium') {
+          if (scoringMoves.length > 0) {
+            scoringMoves.sort((a, b) => b.score - a.score);
+            return scoringMoves[0].move;
+          }
+          if (safeMoves.length > 0) return pickRandom(safeMoves);
+          return pickRandom(riskyMoves);
+        }
+
+        // Difícil: fecha mais quadrados; senão segura; se precisar abrir, menor cadeia
+        if (scoringMoves.length > 0) {
+          scoringMoves.sort((a, b) => b.score - a.score);
+          const bestScore = scoringMoves[0].score;
+          return pickRandom(scoringMoves.filter(x => x.score === bestScore)).move;
+        }
+        if (safeMoves.length > 0) {
+          return pickRandom(safeMoves);
+        }
+
+        let minChain = Infinity;
+        let bestRisky = [];
+        for (const m of riskyMoves) {
+          const chain = estimateChainLength(m);
+          if (chain < minChain) {
+            minChain = chain;
+            bestRisky = [m];
+          } else if (chain === minChain) {
+            bestRisky.push(m);
+          }
+        }
+        return pickRandom(bestRisky.length ? bestRisky : riskyMoves);
+      }
+
+      function scheduleBotIfNeeded(expectedGameId) {
+        clearBotTimer();
+        if (state.gameOver || expectedGameId !== state.gameId) return;
+
+        const current = state.players[state.currentPlayerIndex];
+        if (!current || !current.isBot) return;
+
+        const delay = 350 + Math.floor(Math.random() * 200); // 350ms a 550ms
+        state.botTimer = setTimeout(() => {
+          state.botTimer = null;
+          if (state.gameOver || expectedGameId !== state.gameId) return;
+
+          const activePlayer = state.players[state.currentPlayerIndex];
+          if (!activePlayer || !activePlayer.isBot) return;
+
+          const move = chooseBotMove();
+          if (!move) return;
+
+          const groupEl = document.getElementById(`line-${move.type}-${move.r}-${move.c}`);
+          if (!groupEl) return;
+          const visualEl = groupEl.querySelector('.line-visual');
+          if (!visualEl) return;
+
+          applyMove(move.type, move.r, move.c, groupEl, visualEl, expectedGameId);
+        }, delay);
+      }
+
+      // =========================================================
+      // 9. FIM DE JOGO & CONFETES
+      // =========================================================
+      function finishGame() {
+        clearBotTimer();
+        state.gameOver = true;
+        playVictorySound();
+        launchConfetti();
+
+        const sorted = [...state.players].sort((a, b) => b.score - a.score);
+        const topScore = sorted[0].score;
+        const winners = sorted.filter(p => p.score === topScore);
+
+        if (winners.length === 1) {
+          gameoverEmoji.textContent = '🏆';
+          gameoverTitle.textContent = `${winners[0].name} venceu!`;
+          gameoverSubtitle.textContent = `Fechou ${winners[0].score} de ${state.totalBoxes} quadradinhos`;
+        } else {
+          gameoverEmoji.textContent = '🤝';
+          gameoverTitle.textContent = 'Empate!';
+          gameoverSubtitle.textContent = `${winners.map(w => w.name).join(' e ')} empataram com ${topScore} pontos`;
+        }
+
+        rankingList.innerHTML = '';
+        let currentRank = 1;
+        sorted.forEach((p, idx) => {
+          if (idx > 0 && p.score < sorted[idx - 1].score) {
+            currentRank = idx + 1;
+          }
+          const isWinner = p.score === topScore;
+          const medal = currentRank === 1 ? '🥇' : currentRank === 2 ? '🥈' : currentRank === 3 ? '🥉' : `${currentRank}º`;
+
+          const item = document.createElement('div');
+          item.className = `flex items-center gap-3 p-3 rounded-2xl border-2 ${
+            isWinner ? 'bg-yellow-50 border-yellow-300' : 'bg-slate-50 border-transparent'
+          }`;
+          item.innerHTML = `
+            <div class="w-7 text-center font-black text-lg">${medal}</div>
+            <div class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${p.color}"></div>
+            <div class="flex-1 font-extrabold text-sm sm:text-base text-slate-800 truncate">
+              ${escapeHtml(p.name)}
+              ${p.isBot ? '<span class="ml-1 text-[10px] font-black bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full">BOT</span>' : ''}
+            </div>
+            <div class="font-black text-slate-900 text-base">${p.score} <span class="text-xs font-bold text-slate-400">${p.score === 1 ? 'pt' : 'pts'}</span></div>
+          `;
+          rankingList.appendChild(item);
+        });
+
+        updateStatusBar('🎉 Partida finalizada!');
+        gameoverModal.classList.remove('hidden');
+      }
+
+      const confettiCanvas = document.getElementById('confetti-canvas');
+      const confettiCtx = confettiCanvas.getContext('2d');
+      let confettiParticles = [];
+      let confettiAnimId = null;
+
+      function resizeConfetti() {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resizeConfetti);
+      resizeConfetti();
+
+      function launchConfetti() {
+        stopConfetti();
+        const colors = ['#2563eb', '#e11d48', '#059669', '#ea580c', '#eab308', '#8b5cf6'];
+        confettiParticles = Array.from({ length: 110 }, () => ({
+          x: Math.random() * confettiCanvas.width,
+          y: -20 - Math.random() * confettiCanvas.height * 0.4,
+          w: 6 + Math.random() * 6,
+          h: 8 + Math.random() * 8,
+          vx: (Math.random() - 0.5) * 3.5,
+          vy: 2.5 + Math.random() * 4.2,
+          rot: Math.random() * 360,
+          vrot: (Math.random() - 0.5) * 10,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        }));
+
+        const loop = () => {
+          confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+          let alive = 0;
+
+          confettiParticles.forEach(p => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.rot += p.vrot;
+            if (p.y < confettiCanvas.height + 30) alive++;
+
+            confettiCtx.save();
+            confettiCtx.translate(p.x, p.y);
+            confettiCtx.rotate((p.rot * Math.PI) / 180);
+            confettiCtx.fillStyle = p.color;
+            confettiCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+            confettiCtx.restore();
+          });
+
+          if (alive > 0) {
+            confettiAnimId = requestAnimationFrame(loop);
+          } else {
+            stopConfetti();
+          }
+        };
+        confettiAnimId = requestAnimationFrame(loop);
+      }
+
+      function stopConfetti() {
+        if (confettiAnimId) {
+          cancelAnimationFrame(confettiAnimId);
+          confettiAnimId = null;
+        }
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        confettiParticles = [];
+      }
+
+      // =========================================================
+      // 10. EVENTOS E INICIALIZAÇÃO
+      // =========================================================
+      setupSoundBtn.addEventListener('click', toggleSound);
+      gameSoundBtn.addEventListener('click', toggleSound);
+      startGameBtn.addEventListener('click', startGame);
+      restartBtn.addEventListener('click', startGame);
+      configBtn.addEventListener('click', backToConfig);
+      playAgainBtn.addEventListener('click', startGame);
+      changeConfigBtn.addEventListener('click', backToConfig);
+
+      renderPlayerInputs();
+      updateSoundButtons();
+    })();
+  </script>
+</body>
+</html>
